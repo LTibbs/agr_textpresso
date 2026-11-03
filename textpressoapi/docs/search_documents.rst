@@ -24,7 +24,9 @@ valid API key receives only:
 * all metadata fields (identifier, title, author, accession, journal, year,
   ``doc_type``, score),
 * ``abstract`` (when ``include_fulltext`` was requested), and
-* at most ``--max-anon-snippets`` (default 3) entries in ``matched_sentences``.
+* at most ``--max-anon-snippets`` (default 1) entries in ``matched_sentences``, each cut to a window of at
+  most ``--max-anon-snippet-chars`` bytes (default 200, Elsevier's TDM snippet limit) around the first keyword
+  match, with ``...`` marking each cut end. ``--max-anon-snippet-chars 0`` returns whole sentences.
 
 ``fulltext`` and ``all_sentences`` are withheld for those documents. Open-access
 documents are unaffected, and a request carrying a valid API key receives the
@@ -76,8 +78,9 @@ from the ``token`` / login-database mechanism.
                                        **true** in the request.
    :>jsonarr string matched_sentences: the text of each matched sentence. Only if *include_match_sentences* is set to
                                        **true** in the request and the query type is set to **sentence**. Capped at
-                                       ``--max-anon-snippets`` entries for a non-open-access document when the request
-                                       carries no valid API key (see :ref:`open-access-gating`).
+                                       ``--max-anon-snippets`` entries of at most ``--max-anon-snippet-chars`` bytes for
+                                       a non-open-access document when the request carries no valid API key (see
+                                       :ref:`open-access-gating`).
    :>json boolean open_access: whether this document is open access. Present only when an open-access manifest is
                                configured on the server.
    :>json boolean access_limited: **true** when this result was trimmed because the document is non-open-access and the

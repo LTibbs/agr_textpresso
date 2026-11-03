@@ -35,6 +35,7 @@
 #include <map>
 #include <set>
 #include <string>
+#include <vector>
 
 namespace tpc_access {
 
@@ -167,6 +168,116 @@ private:
     std::map<std::string, bool> corpus_status_;
     std::map<std::string, bool> accession_status_;
 };
+
+// Search keywords as plain lowercase words: quotes, parentheses and Lucene
+// wildcards dropped, AND/OR/NOT skipped. Same tokenizing as the GUI's
+// _search_terms() (maizegdb_textpresso_implementation, textpresso_gui/backend/main.py).
+inline std::vector<std::string> keyword_terms(const std::string &keywords) {
+    std::string cleaned = keywords;
+    for (char &c : cleaned) {
+        if (c == '"' || c == '(' || c == ')' || c == '*' || c == '?') {
+            c = ' ';
+        }
+    }
+    std::vector<std::string> terms;
+    std::size_t i = 0;
+    while (i < cleaned.size()) {
+        std::size_t b = cleaned.find_first_not_of(" \t\r\n", i);
+        if (b == std::string::npos) {
+            break;
+        }
+        std::size_t e = cleaned.find_first_of(" \t\r\n", b);
+        std::string w = cleaned.substr(b, e == std::string::npos ? std::string::npos : e - b);
+        if (w != "AND" && w != "OR" && w != "NOT") {
+            w = to_lower(w);
+            if (std::find(terms.begin(), terms.end(), w) == terms.end()) {
+                terms.push_back(w);
+            }
+        }
+        if (e == std::string::npos) {
+            break;
+        }
+        i = e;
+    }
+    return terms;
+}
+
+// At most `width` bytes of `sentence`, centred on the earliest keyword match,
+// with "..." marking each cut end (not counted). The window includes the
+// match, so it never exceeds `width`. Cuts move to a space where that doesn't
+// cut the match, and never split a UTF-8 character. Mirror of
+// access_policy.snippet_window() in maizegdb_textpresso_implementation, which
+// counts characters rather than bytes, so this side is never the longer one.
+// 200 is Elsevier's TDM snippet limit (that repo's docs/ACCESS_POLICY.md).
+inline std::string snippet_window(const std::string &sentence, const std::vector<std::string> &terms,
+                                  std::size_t width) {
+    std::string text;
+    bool space = false;
+    for (char c : sentence) {
+        if (c == ' ' || c == '\t' || c == '\r' || c == '\n') {
+            space = !text.empty();
+        } else {
+            if (space) {
+                text += ' ';
+            }
+            text += c;
+            space = false;
+        }
+    }
+    if (text.size() <= width) {
+        return text;
+    }
+    std::string lower = to_lower(text);
+    std::size_t start = 0, end = 0;
+    for (const std::string &t : terms) {
+        if (t.empty()) {
+            continue;
+        }
+        // prefix match at a word start, as in the GUI
+        std::size_t pos = lower.find(t);
+        while (pos != std::string::npos && pos > 0 &&
+                std::isalnum(static_cast<unsigned char>(lower[pos - 1]))) {
+            pos = lower.find(t, pos + 1);
+        }
+        if (pos != std::string::npos && (end == 0 || pos < start)) {
+            start = pos;
+            end = pos + t.size();
+        }
+    }
+    std::size_t lo, hi;
+    if (end - start >= width) {
+        lo = start;
+        hi = start + width;
+    } else {
+        std::size_t slack = width - (end - start);
+        lo = start > slack / 2 ? start - slack / 2 : 0;
+        hi = std::min(text.size(), lo + width);
+        lo = hi > width ? hi - width : 0;
+        if (lo > 0) {
+            std::size_t sp = text.find(' ', lo);
+            if (sp != std::string::npos && sp < start) {
+                lo = sp + 1;
+            }
+        }
+        if (hi < text.size()) {
+            std::size_t sp = text.rfind(' ', hi);
+            if (sp != std::string::npos && sp >= end && sp > lo) {
+                hi = sp;
+            }
+        }
+    }
+    auto continuation = [&text](std::size_t k) {
+        return k < text.size() && (static_cast<unsigned char>(text[k]) & 0xC0) == 0x80;
+    };
+    while (lo < hi && continuation(lo)) {
+        ++lo;
+    }
+    while (hi > lo && continuation(hi)) {
+        --hi;
+    }
+    return std::string(lo > 0 ? "..." : "") + trim(text.substr(lo, hi - lo)) +
+            (hi < text.size() ? "..." : "");
+}
 
 // Pull an API key out of a request: "X-API-Key" header, then
 // "Authorization: Bearer <key>", then a JSON body field "api_key".

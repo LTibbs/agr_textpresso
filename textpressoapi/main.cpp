@@ -214,7 +214,8 @@ int main(int argc, const char* argv[]) {
     string login_database;
     string oa_manifest;
     string api_keys_file;
-    int max_anon_snippets = 3;
+    int max_anon_snippets = 1;
+    int max_anon_snippet_chars = 200;
 
     try {
         desc.add_options()
@@ -230,9 +231,12 @@ int main(int argc, const char* argv[]) {
                 ("api-keys-file", po::value<string>(&api_keys_file)->default_value(
                 "/data/textpresso/textpressoapi_data/api_keys.txt"),
                 "file of API keys (one per line) that grant unrestricted full-text access")
-                ("max-anon-snippets", po::value<int>(&max_anon_snippets)->default_value(3),
+                ("max-anon-snippets", po::value<int>(&max_anon_snippets)->default_value(1),
                 "maximum matching sentences returned per non-open-access document to "
                 "unauthenticated clients")
+                ("max-anon-snippet-chars", po::value<int>(&max_anon_snippet_chars)->default_value(200),
+                "each of those is cut to a window of at most this many bytes around the "
+                "first keyword match (0: whole sentences); 200 is Elsevier's TDM snippet limit")
                 ("ssl_cert,c", po::value<string>(&ssl_cert)->default_value(""),
                 "ssl certificate file")
                 ("ssl_key,k", po::value<string>(&ssl_key)->default_value(""),
@@ -260,10 +264,17 @@ int main(int argc, const char* argv[]) {
     if (max_anon_snippets < 0) {
         max_anon_snippets = 0;
     }
+    if (max_anon_snippet_chars < 0) {
+        max_anon_snippet_chars = 0;
+    }
     if (access.enforcing()) {
         cout << "access control: ENFORCING (manifest: " << oa_manifest << "); "
                 << "unauthenticated clients get at most " << max_anon_snippets
-                << " matching sentences per non-open-access document" << endl;
+                << " matching sentences per non-open-access document";
+        if (max_anon_snippet_chars > 0) {
+            cout << ", each at most " << max_anon_snippet_chars << " bytes";
+        }
+        cout << endl;
         if (!access.has_keys()) {
             cout << "access control: WARNING no API keys loaded from " << api_keys_file
                     << " -- no client can retrieve full text of a non-open-access document" << endl;
@@ -277,14 +288,16 @@ int main(int argc, const char* argv[]) {
 
     CROW_ROUTE(app, "/v1/textpresso/api/search_documents")
             .methods("POST"_method)
-            ([&indexManager, &login_database, &access, max_anon_snippets](const crow::request & req) {
+            ([&indexManager, &login_database, &access, max_anon_snippets,
+                    max_anon_snippet_chars](const crow::request & req) {
                 // parse request
                 auto json_req = crow::json::load(req.body);
                 if (!json_req)
                     return crow::response(400);
                 // Open-access gating: an unauthenticated client gets the full
                 // response for open-access documents, but only metadata +
-                // abstract + the first `max_anon_snippets` matching sentences
+                // abstract + the first `max_anon_snippets` matching sentences,
+                // each cut to `max_anon_snippet_chars` around the match
                 // for non-open-access ones. A valid API key lifts the limit.
                 bool authenticated = access.is_valid_key(tpc_access::extract_api_key(req, json_req));
                 bool enforce = access.enforcing() && !authenticated;
@@ -319,6 +332,10 @@ int main(int argc, const char* argv[]) {
                 if (json_req.has("include_all_sentences")) {
                     include_all_sentences = json_req["include_all_sentences"].b();
                     include_all_sentence_fields = {"sentence_compressed", "begin"};
+                }
+                vector<string> snippet_terms;
+                if (json_req.has("query") && json_req["query"].has("keywords")) {
+                    snippet_terms = tpc_access::keyword_terms(json_req["query"]["keywords"].s());
                 }
                 // call textpresso library
                 SearchResults results = indexManager.search_documents(query);
@@ -409,7 +426,10 @@ int main(int argc, const char* argv[]) {
                             n_sentences = static_cast<size_t>(max_anon_snippets);
                         }
                         for (size_t j = 0; j < n_sentences; ++j) {
-                            json_resp[i]["matched_sentences"][j] = doc_details[i].sentences_details[j].sentence_text;
+                            const string &text = doc_details[i].sentences_details[j].sentence_text;
+                            json_resp[i]["matched_sentences"][j] = (limited && max_anon_snippet_chars > 0) ?
+                                    tpc_access::snippet_window(text, snippet_terms,
+                                    static_cast<size_t>(max_anon_snippet_chars)) : text;
                         }
                     }
                     if (include_all_sentences && !limited) {

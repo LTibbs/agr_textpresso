@@ -6,7 +6,7 @@
 #
 # While this file is ABSENT the API is unchanged: every document is served in
 # full to everyone. Once it exists, gating is active and unauthenticated
-# clients get only metadata + abstract + a few matching sentences for any
+# clients get only metadata + abstract + one 200-byte matching snippet for any
 # document that resolves to "closed".
 #
 # Format: one entry per line, "<key><whitespace><status>".
