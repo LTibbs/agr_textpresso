@@ -14,3 +14,4 @@ pgdumps/*
 postgres/*
 tracking/*
 .dockerignore
+.data
