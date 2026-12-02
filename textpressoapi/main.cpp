@@ -475,13 +475,11 @@ int main(int argc, const char* argv[]) {
 
     CROW_ROUTE(app, "/v1/textpresso/api/get_category_matches_document_fulltext")
             .methods("POST"_method)
-            ([&indexManager, &login_database, &access](const crow::request & req) {
+            ([&indexManager, &login_database](const crow::request & req) {
                 // parse request
                 auto json_req = crow::json::load(req.body);
                 if (!json_req)
                     return crow::response(400);
-                bool authenticated = access.is_valid_key(tpc_access::extract_api_key(req, json_req));
-                bool enforce = access.enforcing() && !authenticated;
                 int64_t since_num(0);
                 int64_t count(10000000);
                 if (json_req.has("since_num"))
@@ -522,16 +520,9 @@ int main(int argc, const char* argv[]) {
                 crow::json::wvalue json_resp;
                 for (int i = 0; i < doc_details.size(); ++i) {
                     json_resp[i]["identifier"] = doc_details[i].filepath;
-                    // This endpoint derives its result from the full text, so a
-                    // non-open-access document is withheld from unauthenticated
-                    // clients (empty match list, flagged).
-                    bool open_access = access.is_open_access(
-                            tpc_access::AccessControl::corpus_of(doc_details[i].filepath),
-                            basename_without_suffix(doc_details[i].filepath, ".tpcas"));
-                    if (enforce && !open_access) {
-                        json_resp[i]["access_limited"] = true;
-                        continue;
-                    }
+                    // Not gated: the result is the set of words that matched a
+                    // category (entity matches, not running text), which is
+                    // shown for every paper, open access or not.
                     matches = indexManager.get_words_belonging_to_category_from_document_fulltext(
                             doc_details[i].fulltext, doc_details[i].categories_string, category);
                     int j = 0;

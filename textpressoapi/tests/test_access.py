@@ -92,7 +92,7 @@ def test_key_from_request():
     assert access.key_from_request({}, {}) == ""
 
 
-def test_redact_annotation_keeps_shape_blanks_text():
+def test_redact_annotation_blanks_text_keeps_annotations():
     import cas_annotate_server
 
     full = {
@@ -107,10 +107,8 @@ def test_redact_annotation_keeps_shape_blanks_text():
     # same number of elements, same keys, offsets intact
     assert len(red["sentences"]) == 2
     assert red["sentences"][0] == {"begin": 0, "end": 5, "text": ""}
-    assert set(red["annotations"][0]) == set(full["annotations"][0])
-    assert red["annotations"][0]["term"] == ""
-    assert red["annotations"][0]["category"] == "x (GO:1)"
-    assert red["annotations"][0]["onto_id"] == "GO:1"
+    # annotations are shown for every paper: kept whole, term included
+    assert red["annotations"] == full["annotations"]
     assert red["sections"] == full["sections"]
     # input not mutated
     assert full["sentences"][0]["text"] == "hello"

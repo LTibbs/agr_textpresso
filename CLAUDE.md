@@ -167,8 +167,9 @@ the first matching sentence, cut to 200 bytes around the keyword:
 `--max-anon-snippets 1 --max-anon-snippet-chars 200`) for any document the
 manifest marks non-open-access;
 open-access documents and API-key-bearing requests are unaffected. Enforced by
-both `textpressoapi` (`search_documents`, `get_category_matches_document_fulltext`)
-and `cas_annotate_server.py` (`/annotate`). Keys (`X-API-Key` / `Authorization:
+both `textpressoapi` (`search_documents`) and `cas_annotate_server.py`
+(`/annotate`, which blanks sentence text only). Annotations and category
+matches are shown for every paper, as in the GUI. Keys (`X-API-Key` / `Authorization:
 Bearer` / body `api_key`) live in `api_keys.txt`, separate from `tokens.db`.
 See `textpressoapi/docs/search_documents.rst` and
 `textpressoapi/open_access_manifest.tsv.example`. MaizeGDB's manifest is

@@ -234,10 +234,7 @@ from the ``token`` / login-database mechanism.
 
    :>json string identifier: the document identifier
    :>jsonarr string matches: the list of words in the fulltext of the document that matched the specified category
-   :>json boolean access_limited: **true**, with ``matches`` omitted, when the document is non-open-access and the
-                                  request carried no valid API key (this endpoint reads the full text; see
-                                  :ref:`open-access-gating`).
-
+   
    **Example request**:
 
    .. sourcecode:: http

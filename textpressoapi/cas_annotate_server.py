@@ -31,8 +31,8 @@ Endpoints:
     200 -> {"access_limited": true, "sentences": [...], "annotations": [...],
              "sections": [...]}
              (non-open-access document, no valid API key: same shape and keys as
-              the full payload, but every sentence "text" and every annotation
-              "term" is blanked to "". Offsets, categories and sections are
+              the full payload, but every sentence "text" is blanked to "".
+              Annotations (offsets, categories, matched terms) and sections are
               kept. Governed by the open-access manifest -- see access.py. With
               no manifest file present, every document returns the full payload
               as before.)
@@ -173,16 +173,17 @@ def _load_annotation(identifier, ontology_filter, include_related,
 def _redact_annotation(result):
     """Blank out running text in an annotation payload for a restricted document.
 
-    Keeps every key and every element (character offsets, ontology categories,
-    section boundaries -- so a client can still see *what* is annotated and
-    *where*, and existing offset-join code keeps working), but empties the
-    sentence ``text`` and the verbatim matched ``term``. A valid API key returns
-    the full payload instead.
+    Keeps every key and every element, and the annotations whole (offsets,
+    ontology category and the matched ``term``): which genes and ontology terms
+    a paper mentions are facts extracted from it, shown for every paper, as the
+    GUI does (maizegdb_textpresso_implementation docs/ACCESS_POLICY.md). Only
+    the running text -- each sentence's ``text`` -- is emptied. A valid API key
+    returns the full payload instead.
     """
     return {
         "access_limited": True,
         "sentences": [dict(s, text="") for s in result["sentences"]],
-        "annotations": [dict(a, term="") for a in result["annotations"]],
+        "annotations": list(result["annotations"]),
         "sections": result["sections"],
         **({"hygiene": result["hygiene"]} if "hygiene" in result else {}),
     }
@@ -291,7 +292,8 @@ def main():
     if _ACCESS.enforcing:
         print(f"cas_annotate_server: access control ENFORCING "
               f"(manifest: {_ACCESS.manifest_path}); non-open-access documents "
-              f"return offsets/categories only to unauthenticated clients", file=sys.stderr)
+              f"return annotations without sentence text to unauthenticated clients",
+              file=sys.stderr)
         if not _ACCESS.has_keys:
             print(f"cas_annotate_server: WARNING no API keys loaded from "
                   f"{_ACCESS.api_keys_path}", file=sys.stderr)
