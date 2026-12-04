@@ -12,9 +12,9 @@ ln -s /usr/local/bin/12index.sh /usr/local/bin/index
 createdb "www-data"; zcat /usr/local/textpresso/etc/stopwords.postgres.tar.gz | pg_restore -d "www-data"
 /root/initialize.sh -l &
 /root/initialize.sh -w
-/root/initialize.sh -i
-# The annotate sidecar goes first: textpressoapi runs in the foreground and
-# keeps the container alive, so nothing after it in this script ever runs.
+# Start the annotate sidecar before -i: initialize.sh -i idles forever
+# (tail -f /dev/null) to keep the container alive, so nothing after it runs.
 nohup python3 /usr/local/textpresso/cas_annotate/cas_annotate_server.py \
     > /data/textpresso/textpressoapi_data/cas_annotate.log 2>&1 &
+/root/initialize.sh -i
 textpressoapi -d /data/textpressoapi_data/tokens.db > /data/textpressoapi_data/api.log
