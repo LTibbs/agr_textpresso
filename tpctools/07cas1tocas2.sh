@@ -146,7 +146,13 @@ else
 	    do true; done
 	    # UIMA analysis for all folders
 	    fcount=0
-	    find . -mindepth 1 -maxdepth 1 -type d -print0 | while read -d $'\0' folder
+	    # The loop must run in this shell (process substitution, not a pipe):
+	    # in a piped subshell the `wait` below cannot see the backgrounded
+	    # runAECpp jobs. With fewer folders than N_PROC (e.g. one paper, -P 2)
+	    # fcount never hit a multiple of N_PROC, nothing waited, and the
+	    # cleanup below deleted the input while runAECpp was still starting
+	    # ("unable to open primary document entity", zombie runAECpp).
+	    while read -d $'\0' folder
 	    do
 		# create dir structure if it does not exist
 		mkdir -p ${TMP_DIR}/tpcas-2/"${folder}"
@@ -164,7 +170,7 @@ else
 		then
 		    wait
 		fi
-	    done
+	    done < <(find . -mindepth 1 -maxdepth 1 -type d -print0)
 	    wait
 	    find . -name "*.tpcas" | xargs -n 8 -P 8 -I "{}" rm {}
 	    FIRSTTIME=0
